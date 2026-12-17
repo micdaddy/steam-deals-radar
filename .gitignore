@@ -1,3 +1,5 @@
 ﻿steam_deals.html
+wishlist.json
 ext/run_hidden.vbs
 ext/background.js
+ext/handle_uri.ps1
