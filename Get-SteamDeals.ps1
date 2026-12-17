@@ -4,7 +4,7 @@ if ($repo -and $PWD.Path -ne $repo) { Set-Location $repo }
 $base = "https://store." + "steampowered" + ".com"; $hdr = @{ "User-Agent" = "Mozilla/5.0 (Windows NT 10.0; Win64; x64)" }
 $cfg = if (Test-Path "wishlist.json") { Get-Content "wishlist.json" -Raw | ConvertFrom-Json } else { [PSCustomObject]@{ steamId=""; minDiscount=50; wishIds=@() } }
 $wishIds = [System.Collections.Generic.HashSet[string]]::new()
-foreach ($q in @("sort_by=Reviews_DESC&specials=1", "sort_by=&specials=1", "sort_by=Price_ASC&specials=1", "sort_by=Released_DESC&specials=1", "sort_by=Reviews_DESC&specials=1&tags=19", "sort_by=Reviews_DESC&specials=1&tags=21", "sort_by=Reviews_DESC&specials=1&tags=122", "sort_by=Reviews_DESC&specials=1&tags=9", "sort_by=Reviews_DESC&specials=1&tags=599", "sort_by=Reviews_DESC&specials=1&tags=492", "sort_by=Reviews_DESC&specials=1&tags=597", "sort_by=Reviews_DESC&specials=1&tags=699")) { if ($w) { [void]$wishIds.Add("$w") } }
+foreach ($w in $cfg.wishIds) { if ($w) { [void]$wishIds.Add("$w") } }
 if ($cfg.steamId) {
     try {
         $wl = Invoke-RestMethod ("https://api." + "steampowered" + ".com/IWishlistService/GetWishlist/v1/?steamid=$($cfg.steamId)") -Headers $hdr
@@ -42,22 +42,15 @@ foreach ($q in $queries) {
 foreach ($wid in $wishIds) {
     if (-not ($deals | Where-Object { $_.id -eq $wid })) {
         try {
-            $d = (Invoke-RestMethod "$base/api/appdetails?appids=$wid&cc=us&filters=price_overview" -Headers $hdr).$wid.data
-            if ($d -and $d.price_overview -and $d.price_overview.discount_percent -gt 0) {
+            $d = (Invoke-RestMethod "$base/api/appdetails?appids=$wid&cc=us&filters=basic,price_overview" -Headers $hdr).$wid.data
+            if ($d) {
                 $p = $d.price_overview
-                $deals.Add([PSCustomObject]@{ id=$wid; $n = if($d.name){$d.name}else{try{(Invoke-RestMethod "$base/api/appdetails?appids=$wid&cc=us&filters=basic" -Headers $hdr).$wid.data.name}catch{"App $wid"}}; name=$n; disc=[int]$p.discount_percent; orig=[math]::Round($p.initial/100,2); sale=[math]::Round($p.final/100,2); tier='top'; wish=$true; img="https://shared.fastly.steamstatic.com/store_item_assets/steam/apps/$wid/header.jpg"; fallback="https://shared.fastly.steamstatic.com/store_item_assets/steam/apps/$wid/capsule_184x69.jpg"; url="$base/app/$wid/" })
-            }
-        } catch {}
-    }
-}
-foreach ($q in @("sort_by=Reviews_DESC&specials=1", "sort_by=&specials=1", "sort_by=Price_ASC&specials=1", "sort_by=Released_DESC&specials=1", "sort_by=Reviews_DESC&specials=1&tags=19", "sort_by=Reviews_DESC&specials=1&tags=21", "sort_by=Reviews_DESC&specials=1&tags=122", "sort_by=Reviews_DESC&specials=1&tags=9", "sort_by=Reviews_DESC&specials=1&tags=599", "sort_by=Reviews_DESC&specials=1&tags=492", "sort_by=Reviews_DESC&specials=1&tags=597", "sort_by=Reviews_DESC&specials=1&tags=699")) { if ($w) { [void]$wishIds.Add("$w") } }
-foreach ($wid in $wishIds) {
-    if (-not ($deals | Where-Object { $_.id -eq $wid })) {
-        try {
-            $d = (Invoke-RestMethod "$base/api/appdetails?appids=$wid&cc=us&filters=price_overview" -Headers $hdr).$wid.data
-            if ($d -and $d.price_overview -and $d.price_overview.discount_percent -gt 0) {
-                $p = $d.price_overview
-                $deals.Add([PSCustomObject]@{ id=$wid; $n = if($d.name){$d.name}else{try{(Invoke-RestMethod "$base/api/appdetails?appids=$wid&cc=us&filters=basic" -Headers $hdr).$wid.data.name}catch{"App $wid"}}; name=$n; disc=[int]$p.discount_percent; orig=[math]::Round($p.initial/100,2); sale=[math]::Round($p.final/100,2); tier='top'; wish=$true; img="https://shared.fastly.steamstatic.com/store_item_assets/steam/apps/$wid/header.jpg"; fallback="https://shared.fastly.steamstatic.com/store_item_assets/steam/apps/$wid/capsule_184x69.jpg"; url="$base/app/$wid/" })
+                $n = if ($d.name) { $d.name } else { "App $wid" }
+                $disc = if ($p) { [int]$p.discount_percent } else { 0 }
+                $orig = if ($p) { [math]::Round($p.initial/100,2) } else { 0 }
+                $sale = if ($p) { [math]::Round($p.final/100,2) } else { 0 }
+                $img = if ($d.header_image) { $d.header_image } else { "https://shared.fastly.steamstatic.com/store_item_assets/steam/apps/$wid/header.jpg" }
+                $deals.Add([PSCustomObject]@{ id=$wid; name=$n; disc=$disc; orig=$orig; sale=$sale; tier='top'; wish=$true; img=$img; fallback=$img; url="$base/app/$wid/" })
             }
         } catch {}
     }
