@@ -3,26 +3,29 @@ if ($repo -and $PWD.Path -ne $repo) { Set-Location $repo }
 $base = "https://store." + "steampowered" + ".com"; $hdr = @{ "User-Agent" = "Mozilla/5.0 (Windows NT 10.0; Win64; x64)" }
 $deals = [System.Collections.Generic.List[object]]::new()
 
-for ($start = 0; $start -lt 600; $start += 100) {
-    try { $r = Invoke-RestMethod "$base/search/results/?query&start=$start&count=100&specials=1&category1=998&cc=us&l=english&infinite=1" -Headers $hdr } catch { break }
-    foreach ($row in ($r.results_html -split 'data-ds-appid="')) {
-        if ($row -match '^(\d+)"' -and $row -match '-(\d+)%') {
-            $id = $matches[1]; $d = [int]([regex]::Match($row, '-(\d+)%').Groups[1].Value); if ($d -lt 50) { continue }
-            $title = if ($row -match 'class="title"[^>]*>(.*?)</span>') { $matches[1] -replace '<.*?>','' } else { "App $id" }
-            $rawImg = if ($row -match '<img[^>]+src="([^"]+)"') { $matches[1] } else { "" }
-            $img = $rawImg -replace 'capsule_sm_120','header'
-            $prices = [regex]::Matches($row, '\$(\d+\.\d{2})')
-            $orig = if ($prices.Count -ge 1) { [double]$prices[0].Groups[1].Value } else { 0 }
-            $sale = if ($prices.Count -ge 2) { [double]$prices[1].Groups[1].Value } else { $orig }
-            $rev = if ($row -match 'search_review_summary\s+(positive|mixed|negative)') { $matches[1] } else { 'positive' }
-            $tier = if ($rev -eq 'positive' -and $orig -ge 24.99) { 'top' } elseif ($rev -eq 'positive') { 'indie' } else { 'other' }
-            $deals.Add([PSCustomObject]@{ id=$id; name=$title; disc=$d; orig=$orig; sale=$sale; tier=$tier; img=$img; fallback=$rawImg; url="$base/app/$id/" })
+foreach ($sort in @("", "Reviews_DESC", "Price_ASC")) {
+    for ($start = 0; $start -lt 1000; $start += 100) {
+        Write-Host "Scanning [$sort] $($start + 1)..$($start + 100)..." -ForegroundColor DarkCyan
+        try { $r = Invoke-RestMethod "$base/search/results/?query&start=$start&count=100&specials=1&category1=998&sort_by=$sort&cc=us&l=english&infinite=1" -Headers $hdr } catch { break }
+        if (-not $r.results_html -or $r.results_html.Length -lt 200) { break }
+        foreach ($row in ($r.results_html -split 'data-ds-appid="')) {
+            if ($row -match '^(\d+)"' -and $row -match '-(\d+)%') {
+                $id = $matches[1]; $d = [int]([regex]::Match($row, '-(\d+)%').Groups[1].Value); if ($d -lt 50) { continue }
+                $title = if ($row -match 'class="title"[^>]*>(.*?)</span>') { $matches[1] -replace '<.*?>','' } else { "App $id" }
+                $rawImg = if ($row -match '<img[^>]+src="([^"]+)"') { $matches[1] } else { "" }
+                $prices = [regex]::Matches($row, '\$(\d+\.\d{2})')
+                $orig = if ($prices.Count -ge 1) { [double]$prices[0].Groups[1].Value } else { 0 }
+                $sale = if ($prices.Count -ge 2) { [double]$prices[1].Groups[1].Value } else { $orig }
+                $rev = if ($row -match 'search_review_summary\s+(positive|mixed|negative)') { $matches[1] } else { 'positive' }
+                $tier = if ($rev -eq 'positive' -and $orig -ge 24.99) { 'top' } elseif ($rev -eq 'positive') { 'indie' } else { 'other' }
+                $deals.Add([PSCustomObject]@{ id=$id; name=$title; disc=$d; orig=$orig; sale=$sale; tier=$tier; img=($rawImg -replace 'capsule_sm_120','header'); fallback=$rawImg; url="$base/app/$id/" })
+            }
         }
+        Start-Sleep -Milliseconds 400
     }
-    Start-Sleep -Milliseconds 350
 }
 $arr = @($deals | Group-Object id | ForEach-Object { $_.Group[0] } | Sort-Object disc -Descending)
-Write-Host "Loaded $($arr.Count) deals!" -ForegroundColor Green
+Write-Host "Loaded $($arr.Count) unique 50%+ deals!" -ForegroundColor Green
 $json = if ($arr.Count -eq 1) { "[$($arr | ConvertTo-Json -Compress)]" } elseif (-not $arr) { "[]" } else { $arr | ConvertTo-Json -Compress }
 $outFile = Join-Path $PWD.Path "steam_deals.html"
 @"
