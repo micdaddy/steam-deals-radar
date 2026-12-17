@@ -1,7 +1,7 @@
 ﻿{
   "manifest_version": 3,
   "name": "Steam Deals Radar",
-  "version": "1.4",
+  "version": "1.5",
   "description": "1-click launcher & auto-wishlist sync for Steam 50%+ specials.",
   "icons": { "16": "icon128.png", "48": "icon128.png", "128": "icon128.png" },
   "permissions": ["tabs", "cookies"],
