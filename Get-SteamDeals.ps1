@@ -50,6 +50,18 @@ foreach ($wid in $wishIds) {
         } catch {}
     }
 }
+foreach ($w in @($cfg.wishIds)) { if ($w) { [void]$wishIds.Add("$w") } }
+foreach ($wid in $wishIds) {
+    if (-not ($deals | Where-Object { $_.id -eq $wid })) {
+        try {
+            $d = (Invoke-RestMethod "$base/api/appdetails?appids=$wid&cc=us&filters=price_overview,basic" -Headers $hdr).$wid.data
+            if ($d -and $d.price_overview -and $d.price_overview.discount_percent -gt 0) {
+                $p = $d.price_overview
+                $deals.Add([PSCustomObject]@{ id=$wid; name=$d.name; disc=[int]$p.discount_percent; orig=[math]::Round($p.initial/100,2); sale=[math]::Round($p.final/100,2); tier='top'; wish=$true; img=$d.header_image; fallback=$d.header_image; url="$base/app/$wid/" })
+            }
+        } catch {}
+    }
+}
 $arr = @($deals | Group-Object id | ForEach-Object { $_.Group[0] } | Sort-Object @{E={$_.wish};Descending=$true}, @{E={$_.disc};Descending=$true})
 Write-Host "Loaded $($arr.Count) unique deals ($($wishIds.Count) wishlist IDs tracked)!" -ForegroundColor Green
 $schedOn = [bool](Get-ScheduledTask -TaskName "SteamDealsRadarMorning" -ErrorAction SilentlyContinue)
@@ -70,7 +82,7 @@ button{background:#4c6b22;color:#beee11;font-weight:bold;cursor:pointer} button:
 </style></head><body><div class="top"><h1>STEAM DEALS (<span id="cnt">0</span>)</h1><input id="q" placeholder="Filter titles...">
 <select id="tier"><option value="good" selected>All Quality (Positive)</option><option value="wish">★ Wishlist Only</option><option value="top">Top Titles ($25+ Base)</option><option value="indie">Indie & Budget Gems</option><option value="all">Include Mixed/Unrated</option></select>
 <select id="maxp"><option value="9999" selected>Any Price</option><option value="20">Under $20</option><option value="10">Under $10</option><option value="5">Under $5</option></select>
-<select id="min"><option value="50" selected>50%+ Off</option><option value="70">70%+ Off</option><option value="80">80%+ Off</option><option value="90">90%+ Off</option></select>
+<select id="min"><option value="5" selected>Any Discount (5%+)</option><option value="25">25%+ Off</option><option value="50">50%+ Off</option><option value="70">70%+ Off</option><option value="80">80%+ Off</option><option value="90">90%+ Off</option></select>
 <select id="s"><option value="disc">Highest Discount %</option><option value="sale">Lowest Price</option><option value="name">Name A-Z</option></select>
 <input id="sid" placeholder="17-digit SteamID64" value="$($cfg.steamId)" style="width:145px"><input id="wpct" type="number" value="$($cfg.minDiscount)" style="width:52px" title="Alert %"><button id="savew">★ Save</button>
 <button id="sch" class="$(if($schedOn){''}else{'off'})">$(if($schedOn){'⏰ 8AM Auto: ON'}else{'⏰ 8AM Auto: OFF'})</button>
@@ -96,4 +108,5 @@ render();
 
 $brave = @("$env:ProgramFiles\BraveSoftware\Brave-Browser\Application\brave.exe","${env:ProgramFiles(x86)}\BraveSoftware\Brave-Browser\Application\brave.exe","$env:LOCALAPPDATA\BraveSoftware\Brave-Browser\Application\brave.exe") | Where-Object { Test-Path $_ } | Select-Object -First 1
 if (-not $NoOpen -and $brave) { Start-Process $brave $outFile }
+
 
