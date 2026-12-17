@@ -6,7 +6,7 @@ $cfg = if (Test-Path "wishlist.json") { Get-Content "wishlist.json" -Raw | Conve
 $wishIds = [System.Collections.Generic.HashSet[string]]::new()
 if ($cfg.steamId) {
     try {
-        $wl = Invoke-RestMethod "https://api." + "steampowered" + ".com/IWishlistService/GetWishlist/v1/?steamid=$($cfg.steamId)" -Headers $hdr
+        $wl = Invoke-RestMethod ("https://api." + "steampowered" + ".com/IWishlistService/GetWishlist/v1/?steamid=$($cfg.steamId)") -Headers $hdr
         foreach ($item in $wl.response.items) { [void]$wishIds.Add("$($item.appid)") }
     } catch {}
 }
@@ -32,15 +32,10 @@ foreach ($sort in @("", "Reviews_DESC", "Price_ASC")) {
     }
 }
 $arr = @($deals | Group-Object id | ForEach-Object { $_.Group[0] } | Sort-Object @{E={$_.wish};Descending=$true}, @{E={$_.disc};Descending=$true})
-$hits = @($arr | Where-Object { $_.wish -and $_.disc -ge [int]$cfg.minDiscount })
-if ($hits.Count -gt 0) {
-    Add-Type -AssemblyName System.Windows.Forms; $n = New-Object System.Windows.Forms.NotifyIcon
-    $n.Icon = [System.Drawing.SystemIcons]::Information; $n.Visible = $true
-    $n.ShowBalloonTip(8000, "Steam Wishlist Alert ($($hits.Count) hit!)", ($hits[0..2].name -join ", "), [System.Windows.Forms.ToolTipIcon]::Info)
-}
+Write-Host "Loaded $($arr.Count) deals!" -ForegroundColor Green
 $schedOn = [bool](Get-ScheduledTask -TaskName "SteamDealsRadarMorning" -ErrorAction SilentlyContinue)
 $json = if ($arr.Count -eq 1) { "[$($arr | ConvertTo-Json -Compress)]" } elseif (-not $arr) { "[]" } else { $arr | ConvertTo-Json -Compress }
-$outFile = Join-Path $PWD.Path "ext\steam_deals.html"
+$outFile = Join-Path $PWD.Path "ext\steam_deals.html"; $jsFile = Join-Path $PWD.Path "ext\deals_app.js"
 @"
 <!DOCTYPE html><html><head><meta charset="utf-8"><title>Steam Deals</title><link rel="icon" href="steam.ico"><style>
 body{background:#1b2838;color:#c7d5e0;font-family:Arial,sans-serif;margin:0;padding:20px}
@@ -53,25 +48,32 @@ button{background:#4c6b22;color:#beee11;font-weight:bold;cursor:pointer} button:
 .row img{width:184px;height:69px;object-fit:cover;background:#0e141b}.title{flex:1;padding:0 15px;font-size:15px;color:#fff}
 .badge{background:#4c6b22;color:#beee11;font-weight:bold;font-size:18px;padding:10px 14px}
 .prices{background:#00000044;padding:6px 14px;text-align:right;min-width:78px}.orig{text-decoration:line-through;color:#738895;font-size:11px}.sale{color:#beee11;font-size:15px;font-weight:bold}
-</style></head><body><div class="top"><h1>STEAM DEALS (<span id="cnt">0</span>)</h1><input id="q" placeholder="Filter titles..." oninput="render()">
-<select id="tier" onchange="render()"><option value="good" selected>All Quality (Positive)</option><option value="wish">★ Wishlist Only</option><option value="top">Top Titles ($25+ Base)</option><option value="indie">Indie & Budget Gems</option><option value="all">Include Mixed/Unrated</option></select>
-<select id="maxp" onchange="render()"><option value="9999" selected>Any Price</option><option value="20">Under $20</option><option value="10">Under $10</option><option value="5">Under $5</option></select>
-<select id="min" onchange="render()"><option value="50" selected>50%+ Off</option><option value="70">70%+ Off</option><option value="80">80%+ Off</option><option value="90">90%+ Off</option></select>
-<select id="s" onchange="render()"><option value="disc">Highest Discount %</option><option value="sale">Lowest Price</option><option value="name">Name A-Z</option></select>
-<input id="sid" placeholder="17-digit SteamID64" value="$($cfg.steamId)" style="width:145px"><input id="wpct" type="number" value="$($cfg.minDiscount)" style="width:52px" title="Alert %"><button onclick="saveWish()">★ Save</button><input id="sid" placeholder="17-digit SteamID64" value="$($cfg.steamId)" style="width:145px"><input id="wpct" type="number" value="$($cfg.minDiscount)" style="width:52px" title="Alert %"><button onclick="saveWish()">★ Save</button><button id="sch" class="$(if($schedOn){''}else{'off'})" onclick="toggleSched()">$(if($schedOn){'⏰ 8AM Auto: ON'}else{'⏰ 8AM Auto: OFF'})</button>
-<button id="ref" onclick="refreshLive()">↻ Refresh Live</button>
-</div><div id="list" class="list"></div><iframe id="trig" style="display:none"></iframe><script>
-const D=$json; let schOn=$($schedOn.ToString().ToLower());
-function saveWish(){const s=document.getElementById("sid").value.trim(),p=document.getElementById("wpct").value||50;if(!/^\d{17}$/.test(s))return alert("Enter 17-digit SteamID64");document.getElementById("trig").src="steamdeals://set-wish/"+s+"/"+p;setTimeout(()=>location.href=location.pathname,7000);}const qs=new URLSearchParams(location.search).get("sid");if(qs&&!document.getElementById("sid").value){document.getElementById("sid").value=qs;saveWish();}function saveWish(){const s=document.getElementById("sid").value.trim(),p=document.getElementById("wpct").value||50;if(!/^\d{17}$/.test(s))return alert("Enter 17-digit SteamID64");document.getElementById("trig").src="steamdeals://set-wish/"+s+"/"+p;setTimeout(()=>location.href=location.pathname,7000);}const qs=new URLSearchParams(location.search).get("sid");if(qs&&!document.getElementById("sid").value){document.getElementById("sid").value=qs;saveWish();}function toggleSched(){schOn=!schOn;const b=document.getElementById('sch');b.textContent=schOn?'⏰ 8AM Auto: ON':'⏰ 8AM Auto: OFF';b.className=schOn?'':'off';document.getElementById('trig').src=schOn?'steamdeals://sched-on':'steamdeals://sched-off';}
-function refreshLive(){const b=document.getElementById('ref');b.disabled=true;b.textContent='Scanning...';document.getElementById('trig').src='steamdeals://refresh';setTimeout(()=>location.reload(),7000);}
-function render(){const q=document.getElementById('q').value.toLowerCase(),t=document.getElementById('tier').value,mp=+document.getElementById('maxp').value,m=+document.getElementById('min').value,s=document.getElementById('s').value;
-const f=D.filter(x=>x.disc>=m && x.sale<=mp && x.name.toLowerCase().includes(q) && (t==='all'||(t==='wish'&&x.wish)||(t==='good'&&x.tier!=='other')||x.tier===t)).sort((a,b)=>(b.wish-a.wish)||(s==='name'?a.name.localeCompare(b.name):s==='sale'?a.sale-b.sale:b.disc-a.disc));
-document.getElementById('cnt').textContent=f.length;
-document.getElementById('list').innerHTML=f.map(x=>'<a class="row'+(x.wish?' w':'')+'" href="'+x.url+'" target="_blank"><img src="'+x.img+'" onerror="this.onerror=null;this.src=\''+x.fallback+'\'"><div class="title">'+x.name+(x.wish?'<span class="wtag">★ WISHLIST</span>':'')+'</div><div class="badge">-'+x.disc+'%</div><div class="prices"><div class="orig">$'+x.orig.toFixed(2)+'</div><div class="sale">$'+x.sale.toFixed(2)+'</div></div></a>').join('');}
-render();</script></body></html>
+</style></head><body><div class="top"><h1>STEAM DEALS (<span id="cnt">0</span>)</h1><input id="q" placeholder="Filter titles...">
+<select id="tier"><option value="good" selected>All Quality (Positive)</option><option value="wish">★ Wishlist Only</option><option value="top">Top Titles ($25+ Base)</option><option value="indie">Indie & Budget Gems</option><option value="all">Include Mixed/Unrated</option></select>
+<select id="maxp"><option value="9999" selected>Any Price</option><option value="20">Under $20</option><option value="10">Under $10</option><option value="5">Under $5</option></select>
+<select id="min"><option value="50" selected>50%+ Off</option><option value="70">70%+ Off</option><option value="80">80%+ Off</option><option value="90">90%+ Off</option></select>
+<select id="s"><option value="disc">Highest Discount %</option><option value="sale">Lowest Price</option><option value="name">Name A-Z</option></select>
+<input id="sid" placeholder="17-digit SteamID64" value="$($cfg.steamId)" style="width:145px"><input id="wpct" type="number" value="$($cfg.minDiscount)" style="width:52px" title="Alert %"><button id="savew">★ Save</button>
+<button id="sch" class="$(if($schedOn){''}else{'off'})">$(if($schedOn){'⏰ 8AM Auto: ON'}else{'⏰ 8AM Auto: OFF'})</button>
+<button id="ref">↻ Refresh Live</button>
+</div><div id="list" class="list"></div><iframe id="trig" style="display:none"></iframe><script src="deals_app.js"></script></body></html>
 "@ | Set-Content -Path $outFile -Encoding UTF8
+
+@"
+const D=$json; let schOn=$($schedOn.ToString().ToLower());
+const `$=id=>document.getElementById(id);
+function saveWish(){const s=`$('sid').value.trim(),p=`$('wpct').value||50;if(!/^\d{17}`$/.test(s))return alert('Enter 17-digit SteamID64');`$('trig').src='steamdeals://set-wish/'+s+'/'+p;setTimeout(()=>location.href=location.pathname,7000);}
+function toggleSched(){schOn=!schOn;const b=`$('sch');b.textContent=schOn?'⏰ 8AM Auto: ON':'⏰ 8AM Auto: OFF';b.className=schOn?'':'off';`$('trig').src=schOn?'steamdeals://sched-on':'steamdeals://sched-off';}
+function refreshLive(){const b=`$('ref');b.disabled=true;b.textContent='Scanning...';`$('trig').src='steamdeals://refresh';setTimeout(()=>location.reload(),7000);}
+function render(){const q=`$('q').value.toLowerCase(),t=`$('tier').value,mp=+`$('maxp').value,m=+`$('min').value,s=`$('s').value;
+const f=D.filter(x=>x.disc>=m&&x.sale<=mp&&x.name.toLowerCase().includes(q)&&(t==='all'||(t==='wish'&&x.wish)||(t==='good'&&x.tier!=='other')||x.tier===t)).sort((a,b)=>(b.wish-a.wish)||(s==='name'?a.name.localeCompare(b.name):s==='sale'?a.sale-b.sale:b.disc-a.disc));
+`$('cnt').textContent=f.length;
+`$('list').innerHTML=f.map(x=>'<a class="row'+(x.wish?' w':'')+'" href="'+x.url+'" target="_blank"><img src="'+x.img+'"><div class="title">'+x.name+(x.wish?'<span class="wtag">★ WISHLIST</span>':'')+'</div><div class="badge">-'+x.disc+'%</div><div class="prices"><div class="orig">$'+x.orig.toFixed(2)+'</div><div class="sale">$'+x.sale.toFixed(2)+'</div></div></a>').join('');}
+['q','tier','maxp','min','s'].forEach(k=>`$(k).addEventListener(k==='q'?'input':'change',render));
+`$('savew').onclick=saveWish; `$('sch').onclick=toggleSched; `$('ref').onclick=refreshLive;
+const qs=new URLSearchParams(location.search).get('sid');if(qs&&!`$('sid').value){`$('sid').value=qs;saveWish();}
+render();
+"@ | Set-Content -Path $jsFile -Encoding UTF8
+
 $brave = @("$env:ProgramFiles\BraveSoftware\Brave-Browser\Application\brave.exe","${env:ProgramFiles(x86)}\BraveSoftware\Brave-Browser\Application\brave.exe","$env:LOCALAPPDATA\BraveSoftware\Brave-Browser\Application\brave.exe") | Where-Object { Test-Path $_ } | Select-Object -First 1
 if (-not $NoOpen -and $brave) { Start-Process $brave $outFile }
-
-
-
