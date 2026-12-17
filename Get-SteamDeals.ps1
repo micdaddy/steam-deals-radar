@@ -19,13 +19,13 @@ $queries = @(
     "sort_by=Reviews_DESC&specials=1&maxprice=20", "sort_by=Reviews_DESC&specials=1&maxprice=40"
 )
 foreach ($q in $queries) {
-    for ($start = 0; $start -lt 1500; $start += 100) {
+    for ($start = 0; $start -lt 2000; $start += 50) {
         try { $r = Invoke-RestMethod "$base/search/results/?query&start=$start&count=100&category1=998&$q&cc=us&l=english&infinite=1" -Headers $hdr } catch { break }
         if (-not $r.results_html -or $r.results_html.Length -lt 200) { break }
         foreach ($row in ($r.results_html -split 'data-ds-appid="')) {
             if ($row -match '^(\d+)"' -and $row -match '-(\d+)%') {
                 $id = $matches[1]; $d = [int]([regex]::Match($row, '-(\d+)%').Groups[1].Value)
-                if ($d -lt 50 -and -not $wishIds.Contains($id)) { continue }
+                if ($d -lt 5 -and -not $wishIds.Contains($id)) { continue }
                 $title = if ($row -match 'class="title"[^>]*>(.*?)</span>') { $matches[1] -replace '<.*?>','' } else { "App $id" }
                 $rawImg = if ($row -match '<img[^>]+src="([^"]+)"') { $matches[1] } else { "" }
                 $prices = [regex]::Matches($row, '\$(\d+\.\d{2})')
@@ -108,5 +108,6 @@ render();
 
 $brave = @("$env:ProgramFiles\BraveSoftware\Brave-Browser\Application\brave.exe","${env:ProgramFiles(x86)}\BraveSoftware\Brave-Browser\Application\brave.exe","$env:LOCALAPPDATA\BraveSoftware\Brave-Browser\Application\brave.exe") | Where-Object { Test-Path $_ } | Select-Object -First 1
 if (-not $NoOpen -and $brave) { Start-Process $brave $outFile }
+
 
 

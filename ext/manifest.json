@@ -1,11 +1,1 @@
-{
-  "manifest_version": 3,
-  "name": "Steam Deals Radar",
-  "version": "1.6",
-  "description": "1-click launcher & auto-wishlist sync for Steam specials.",
-  "icons": { "16": "icon128.png", "48": "icon128.png", "128": "icon128.png" },
-  "permissions": ["tabs", "cookies", "scripting"],
-  "host_permissions": ["https://store.steampowered.com/*", "https://steamcommunity.com/*"],
-  "background": { "service_worker": "background.js" },
-  "action": { "default_icon": "icon128.png", "default_title": "Steam Deals Radar" }
-}
+﻿{"manifest_version":3,"name":"Steam Deals Radar","version":"1.6","description":"Steam specials & wishlist tracker.","icons":{"16":"icon128.png","48":"icon128.png","128":"icon128.png"},"permissions":["tabs","cookies","scripting"],"host_permissions":["https://store.steampowered.com/*","https://steamcommunity.com/*"],"background":{"service_worker":"background.js"},"action":{"default_icon":"icon128.png","default_title":"Steam Deals Radar"}}
