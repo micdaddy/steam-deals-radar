@@ -45,7 +45,7 @@ foreach ($wid in $wishIds) {
             $d = (Invoke-RestMethod "$base/api/appdetails?appids=$wid&cc=us&filters=price_overview" -Headers $hdr).$wid.data
             if ($d -and $d.price_overview -and $d.price_overview.discount_percent -gt 0) {
                 $p = $d.price_overview
-                $deals.Add([PSCustomObject]@{ id=$wid; name=$d.name; disc=[int]$p.discount_percent; orig=[math]::Round($p.initial/100,2); sale=[math]::Round($p.final/100,2); tier='top'; wish=$true; img=$d.header_image; fallback=$d.header_image; url="$base/app/$wid/" })
+                $deals.Add([PSCustomObject]@{ id=$wid; name=$(if($d.name){$d.name}else{"App $wid"}); disc=[int]$p.discount_percent; orig=[math]::Round($p.initial/100,2); sale=[math]::Round($p.final/100,2); tier='top'; wish=$true; img="https://shared.fastly.steamstatic.com/store_item_assets/steam/apps/$wid/header.jpg"; fallback="https://shared.fastly.steamstatic.com/store_item_assets/steam/apps/$wid/capsule_184x69.jpg"; url="$base/app/$wid/" })
             }
         } catch {}
     }
@@ -57,7 +57,7 @@ foreach ($wid in $wishIds) {
             $d = (Invoke-RestMethod "$base/api/appdetails?appids=$wid&cc=us&filters=price_overview" -Headers $hdr).$wid.data
             if ($d -and $d.price_overview -and $d.price_overview.discount_percent -gt 0) {
                 $p = $d.price_overview
-                $deals.Add([PSCustomObject]@{ id=$wid; name=$d.name; disc=[int]$p.discount_percent; orig=[math]::Round($p.initial/100,2); sale=[math]::Round($p.final/100,2); tier='top'; wish=$true; img=$d.header_image; fallback=$d.header_image; url="$base/app/$wid/" })
+                $deals.Add([PSCustomObject]@{ id=$wid; name=$(if($d.name){$d.name}else{"App $wid"}); disc=[int]$p.discount_percent; orig=[math]::Round($p.initial/100,2); sale=[math]::Round($p.final/100,2); tier='top'; wish=$true; img="https://shared.fastly.steamstatic.com/store_item_assets/steam/apps/$wid/header.jpg"; fallback="https://shared.fastly.steamstatic.com/store_item_assets/steam/apps/$wid/capsule_184x69.jpg"; url="$base/app/$wid/" })
             }
         } catch {}
     }
@@ -103,12 +103,13 @@ const f=D.filter(x=>(x.wish||x.disc>=m)&&x.sale<=mp&&x.name.toLowerCase().includ
 ['q','tier','maxp','min','s'].forEach(k=>`$(k).addEventListener(k==='q'?'input':'change',render));
 `$('savew').onclick=saveWish; `$('sch').onclick=toggleSched; `$('ref').onclick=refreshLive;
 const usp=new URLSearchParams(location.search),qs=usp.get('sid'),qw=usp.get('wids');if(qw){`$('trig').src='steamdeals://sync-wish/'+qw;setTimeout(()=>location.href=location.pathname,12000);}if(qs&&!`$('sid').value){`$('sid').value=qs;saveWish();}
-(async()=>{try{const r=await fetch('https://store.steampowered.com/dynamicstore/userdata/',{credentials:'include'});const j=await r.json();const ids=(j.rgWishlist||[]).map(String);if(!ids.length)return;localStorage.setItem('wishIds',JSON.stringify(ids));const have=new Set(D.map(x=>String(x.id)));D.forEach(x=>{if(ids.includes(String(x.id)))x.wish=true;});render();const miss=ids.filter(id=>!have.has(id));for(let i=0;i<miss.length;i+=40){const b=miss.slice(i,i+40).join(',');const d=await(await fetch('https://store.steampowered.com/api/appdetails?appids='+b+'&cc=us&filters=price_overview')).json();for(const id of Object.keys(d)){const info=d[id]&&d[id].data;if(info&&info.price_overview&&info.price_overview.discount_percent>0){const p=info.price_overview;D.push({id:id,name:info.name,disc:p.discount_percent,orig:p.initial/100,sale:p.final/100,tier:'top',wish:true,img:info.header_image,fallback:info.header_image,url:'https://store.steampowered.com/app/'+id+'/'});}}render();}}catch(e){}})();
+(async()=>{try{const r=await fetch('https://store.steampowered.com/dynamicstore/userdata/',{credentials:'include'});const j=await r.json();const ids=(j.rgWishlist||[]).map(String);if(!ids.length)return;localStorage.setItem('wishIds',JSON.stringify(ids));const have=new Set(D.map(x=>String(x.id)));D.forEach(x=>{if(ids.includes(String(x.id)))x.wish=true;});render();const miss=ids.filter(id=>!have.has(id));for(let i=0;i<miss.length;i+=40){const b=miss.slice(i,i+40).join(',');const d=await(await fetch('https://store.steampowered.com/api/appdetails?appids='+b+'&cc=us&filters=price_overview')).json();for(const id of Object.keys(d)){const info=d[id]&&d[id].data;if(info&&info.price_overview&&info.price_overview.discount_percent>0){const p=info.price_overview;D.push({id:id,name:(info.name||'App '+id),disc:p.discount_percent,orig:p.initial/100,sale:p.final/100,tier:'top',wish:true,img:(info.header_image||'https://shared.fastly.steamstatic.com/store_item_assets/steam/apps/'+id+'/header.jpg'),fallback:'https://shared.fastly.steamstatic.com/store_item_assets/steam/apps/'+id+'/capsule_184x69.jpg',url:'https://store.steampowered.com/app/'+id+'/'});}}render();}}catch(e){}})();
 render();
 "@ | Set-Content -Path $jsFile -Encoding UTF8
 
 $brave = @("$env:ProgramFiles\BraveSoftware\Brave-Browser\Application\brave.exe","${env:ProgramFiles(x86)}\BraveSoftware\Brave-Browser\Application\brave.exe","$env:LOCALAPPDATA\BraveSoftware\Brave-Browser\Application\brave.exe") | Where-Object { Test-Path $_ } | Select-Object -First 1
 if (-not $NoOpen -and $brave) { Start-Process $brave $outFile }
+
 
 
 
