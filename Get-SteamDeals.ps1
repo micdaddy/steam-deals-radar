@@ -19,7 +19,7 @@ $queries = @(
     "sort_by=Reviews_DESC&specials=1&maxprice=20", "sort_by=Reviews_DESC&specials=1&maxprice=40"
 )
 foreach ($q in $queries) {
-    for ($start = 0; $start -lt 2000; $start += 50) {
+    for ($start = 0; $start -lt 1000; $start += 50) {
         try { $r = Invoke-RestMethod "$base/search/results/?query&start=$start&count=100&category1=998&$q&cc=us&l=english&infinite=1" -Headers $hdr } catch { break }
         if (-not $r.results_html -or $r.results_html.Length -lt 200) { break }
         foreach ($row in ($r.results_html -split 'data-ds-appid="')) {
@@ -36,7 +36,7 @@ foreach ($q in $queries) {
                 $deals.Add([PSCustomObject]@{ id=$id; name=$title; disc=$d; orig=$orig; sale=$sale; tier=$tier; wish=$wishIds.Contains($id); img=($rawImg -replace 'capsule_sm_120','header'); fallback=$rawImg; url="$base/app/$id/" })
             }
         }
-        Start-Sleep -Milliseconds 250
+        Start-Sleep -Milliseconds 900
     }
 }
 foreach ($wid in $wishIds) {
@@ -45,7 +45,7 @@ foreach ($wid in $wishIds) {
             $d = (Invoke-RestMethod "$base/api/appdetails?appids=$wid&cc=us&filters=price_overview" -Headers $hdr).$wid.data
             if ($d -and $d.price_overview -and $d.price_overview.discount_percent -gt 0) {
                 $p = $d.price_overview
-                $deals.Add([PSCustomObject]@{ id=$wid; name=$(if($d.name){$d.name}else{"App $wid"}); disc=[int]$p.discount_percent; orig=[math]::Round($p.initial/100,2); sale=[math]::Round($p.final/100,2); tier='top'; wish=$true; img="https://shared.fastly.steamstatic.com/store_item_assets/steam/apps/$wid/header.jpg"; fallback="https://shared.fastly.steamstatic.com/store_item_assets/steam/apps/$wid/capsule_184x69.jpg"; url="$base/app/$wid/" })
+                $deals.Add([PSCustomObject]@{ id=$wid; $n = if($d.name){$d.name}else{try{(Invoke-RestMethod "$base/api/appdetails?appids=$wid&cc=us&filters=basic" -Headers $hdr).$wid.data.name}catch{"App $wid"}}; name=$n; disc=[int]$p.discount_percent; orig=[math]::Round($p.initial/100,2); sale=[math]::Round($p.final/100,2); tier='top'; wish=$true; img="https://shared.fastly.steamstatic.com/store_item_assets/steam/apps/$wid/header.jpg"; fallback="https://shared.fastly.steamstatic.com/store_item_assets/steam/apps/$wid/capsule_184x69.jpg"; url="$base/app/$wid/" })
             }
         } catch {}
     }
@@ -57,7 +57,7 @@ foreach ($wid in $wishIds) {
             $d = (Invoke-RestMethod "$base/api/appdetails?appids=$wid&cc=us&filters=price_overview" -Headers $hdr).$wid.data
             if ($d -and $d.price_overview -and $d.price_overview.discount_percent -gt 0) {
                 $p = $d.price_overview
-                $deals.Add([PSCustomObject]@{ id=$wid; name=$(if($d.name){$d.name}else{"App $wid"}); disc=[int]$p.discount_percent; orig=[math]::Round($p.initial/100,2); sale=[math]::Round($p.final/100,2); tier='top'; wish=$true; img="https://shared.fastly.steamstatic.com/store_item_assets/steam/apps/$wid/header.jpg"; fallback="https://shared.fastly.steamstatic.com/store_item_assets/steam/apps/$wid/capsule_184x69.jpg"; url="$base/app/$wid/" })
+                $deals.Add([PSCustomObject]@{ id=$wid; $n = if($d.name){$d.name}else{try{(Invoke-RestMethod "$base/api/appdetails?appids=$wid&cc=us&filters=basic" -Headers $hdr).$wid.data.name}catch{"App $wid"}}; name=$n; disc=[int]$p.discount_percent; orig=[math]::Round($p.initial/100,2); sale=[math]::Round($p.final/100,2); tier='top'; wish=$true; img="https://shared.fastly.steamstatic.com/store_item_assets/steam/apps/$wid/header.jpg"; fallback="https://shared.fastly.steamstatic.com/store_item_assets/steam/apps/$wid/capsule_184x69.jpg"; url="$base/app/$wid/" })
             }
         } catch {}
     }
@@ -109,6 +109,7 @@ render();
 
 $brave = @("$env:ProgramFiles\BraveSoftware\Brave-Browser\Application\brave.exe","${env:ProgramFiles(x86)}\BraveSoftware\Brave-Browser\Application\brave.exe","$env:LOCALAPPDATA\BraveSoftware\Brave-Browser\Application\brave.exe") | Where-Object { Test-Path $_ } | Select-Object -First 1
 if (-not $NoOpen -and $brave) { Start-Process $brave $outFile }
+
 
 
 
