@@ -40,7 +40,7 @@ if ($hits.Count -gt 0) {
 }
 $schedOn = [bool](Get-ScheduledTask -TaskName "SteamDealsRadarMorning" -ErrorAction SilentlyContinue)
 $json = if ($arr.Count -eq 1) { "[$($arr | ConvertTo-Json -Compress)]" } elseif (-not $arr) { "[]" } else { $arr | ConvertTo-Json -Compress }
-$outFile = Join-Path $PWD.Path "steam_deals.html"
+$outFile = Join-Path $PWD.Path "ext\steam_deals.html"
 @"
 <!DOCTYPE html><html><head><meta charset="utf-8"><title>Steam Deals</title><link rel="icon" href="steam.ico"><style>
 body{background:#1b2838;color:#c7d5e0;font-family:Arial,sans-serif;margin:0;padding:20px}
@@ -72,5 +72,6 @@ render();</script></body></html>
 "@ | Set-Content -Path $outFile -Encoding UTF8
 $brave = @("$env:ProgramFiles\BraveSoftware\Brave-Browser\Application\brave.exe","${env:ProgramFiles(x86)}\BraveSoftware\Brave-Browser\Application\brave.exe","$env:LOCALAPPDATA\BraveSoftware\Brave-Browser\Application\brave.exe") | Where-Object { Test-Path $_ } | Select-Object -First 1
 if (-not $NoOpen -and $brave) { Start-Process $brave $outFile }
+
 
 
