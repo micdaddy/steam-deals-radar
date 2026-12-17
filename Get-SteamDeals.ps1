@@ -58,11 +58,11 @@ button{background:#4c6b22;color:#beee11;font-weight:bold;cursor:pointer} button:
 <select id="maxp" onchange="render()"><option value="9999" selected>Any Price</option><option value="20">Under $20</option><option value="10">Under $10</option><option value="5">Under $5</option></select>
 <select id="min" onchange="render()"><option value="50" selected>50%+ Off</option><option value="70">70%+ Off</option><option value="80">80%+ Off</option><option value="90">90%+ Off</option></select>
 <select id="s" onchange="render()"><option value="disc">Highest Discount %</option><option value="sale">Lowest Price</option><option value="name">Name A-Z</option></select>
-<button id="sch" class="$(if($schedOn){''}else{'off'})" onclick="toggleSched()">$(if($schedOn){'⏰ 8AM Auto: ON'}else{'⏰ 8AM Auto: OFF'})</button>
+<input id="sid" placeholder="17-digit SteamID64" value="$($cfg.steamId)" style="width:145px"><input id="wpct" type="number" value="$($cfg.minDiscount)" style="width:52px" title="Alert %"><button onclick="saveWish()">★ Save</button><button id="sch" class="$(if($schedOn){''}else{'off'})" onclick="toggleSched()">$(if($schedOn){'⏰ 8AM Auto: ON'}else{'⏰ 8AM Auto: OFF'})</button>
 <button id="ref" onclick="refreshLive()">↻ Refresh Live</button>
 </div><div id="list" class="list"></div><iframe id="trig" style="display:none"></iframe><script>
 const D=$json; let schOn=$($schedOn.ToString().ToLower());
-function toggleSched(){schOn=!schOn;const b=document.getElementById('sch');b.textContent=schOn?'⏰ 8AM Auto: ON':'⏰ 8AM Auto: OFF';b.className=schOn?'':'off';document.getElementById('trig').src=schOn?'steamdeals://sched-on':'steamdeals://sched-off';}
+function saveWish(){const s=document.getElementById("sid").value.trim(),p=document.getElementById("wpct").value||50;if(!/^\d{17}$/.test(s))return alert("Enter 17-digit SteamID64");document.getElementById("trig").src="steamdeals://set-wish/"+s+"/"+p;setTimeout(()=>location.href=location.pathname,7000);}const qs=new URLSearchParams(location.search).get("sid");if(qs&&!document.getElementById("sid").value){document.getElementById("sid").value=qs;saveWish();}function toggleSched(){schOn=!schOn;const b=document.getElementById('sch');b.textContent=schOn?'⏰ 8AM Auto: ON':'⏰ 8AM Auto: OFF';b.className=schOn?'':'off';document.getElementById('trig').src=schOn?'steamdeals://sched-on':'steamdeals://sched-off';}
 function refreshLive(){const b=document.getElementById('ref');b.disabled=true;b.textContent='Scanning...';document.getElementById('trig').src='steamdeals://refresh';setTimeout(()=>location.reload(),7000);}
 function render(){const q=document.getElementById('q').value.toLowerCase(),t=document.getElementById('tier').value,mp=+document.getElementById('maxp').value,m=+document.getElementById('min').value,s=document.getElementById('s').value;
 const f=D.filter(x=>x.disc>=m && x.sale<=mp && x.name.toLowerCase().includes(q) && (t==='all'||(t==='wish'&&x.wish)||(t==='good'&&x.tier!=='other')||x.tier===t)).sort((a,b)=>(b.wish-a.wish)||(s==='name'?a.name.localeCompare(b.name):s==='sale'?a.sale-b.sale:b.disc-a.disc));
@@ -72,3 +72,4 @@ render();</script></body></html>
 "@ | Set-Content -Path $outFile -Encoding UTF8
 $brave = @("$env:ProgramFiles\BraveSoftware\Brave-Browser\Application\brave.exe","${env:ProgramFiles(x86)}\BraveSoftware\Brave-Browser\Application\brave.exe","$env:LOCALAPPDATA\BraveSoftware\Brave-Browser\Application\brave.exe") | Where-Object { Test-Path $_ } | Select-Object -First 1
 if (-not $NoOpen -and $brave) { Start-Process $brave $outFile }
+
