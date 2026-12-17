@@ -2,22 +2,30 @@
 $repo = Get-PSDrive -PSProvider FileSystem | ForEach-Object { Join-Path $_.Root "steam-deals-radar" } | Where-Object { Test-Path $_ } | Select-Object -First 1
 if ($repo -and $PWD.Path -ne $repo) { Set-Location $repo }
 $base = "https://store." + "steampowered" + ".com"; $hdr = @{ "User-Agent" = "Mozilla/5.0 (Windows NT 10.0; Win64; x64)" }
-$cfg = if (Test-Path "wishlist.json") { Get-Content "wishlist.json" -Raw | ConvertFrom-Json } else { [PSCustomObject]@{ steamId=""; minDiscount=50 } }
+$cfg = if (Test-Path "wishlist.json") { Get-Content "wishlist.json" -Raw | ConvertFrom-Json } else { [PSCustomObject]@{ steamId=""; minDiscount=50; wishIds=@() } }
 $wishIds = [System.Collections.Generic.HashSet[string]]::new()
+foreach ($w in @($cfg.wishIds)) { if ($w) { [void]$wishIds.Add("$w") } }
 if ($cfg.steamId) {
     try {
         $wl = Invoke-RestMethod ("https://api." + "steampowered" + ".com/IWishlistService/GetWishlist/v1/?steamid=$($cfg.steamId)") -Headers $hdr
-        foreach ($item in $wl.response.items) { [void]$wishIds.Add("$($item.appid)") }
+        foreach ($item in $wl.response.items) { if ($item.appid) { [void]$wishIds.Add("$($item.appid)") } }
     } catch {}
 }
 $deals = [System.Collections.Generic.List[object]]::new()
-foreach ($sort in @("", "Reviews_DESC", "Price_ASC")) {
-    for ($start = 0; $start -lt 1000; $start += 100) {
-        try { $r = Invoke-RestMethod "$base/search/results/?query&start=$start&count=100&specials=1&category1=998&sort_by=$sort&cc=us&l=english&infinite=1" -Headers $hdr } catch { break }
+$queries = @(
+    "sort_by=&specials=1", "sort_by=Reviews_DESC&specials=1", "sort_by=Price_ASC&specials=1",
+    "sort_by=Released_DESC&specials=1", "sort_by=Name_ASC&specials=1", "sort_by=Name_DESC&specials=1",
+    "sort_by=Reviews_DESC&specials=1&maxprice=5", "sort_by=Reviews_DESC&specials=1&maxprice=10",
+    "sort_by=Reviews_DESC&specials=1&maxprice=20", "sort_by=Reviews_DESC&specials=1&maxprice=40"
+)
+foreach ($q in $queries) {
+    for ($start = 0; $start -lt 1500; $start += 100) {
+        try { $r = Invoke-RestMethod "$base/search/results/?query&start=$start&count=100&category1=998&$q&cc=us&l=english&infinite=1" -Headers $hdr } catch { break }
         if (-not $r.results_html -or $r.results_html.Length -lt 200) { break }
         foreach ($row in ($r.results_html -split 'data-ds-appid="')) {
             if ($row -match '^(\d+)"' -and $row -match '-(\d+)%') {
-                $id = $matches[1]; $d = [int]([regex]::Match($row, '-(\d+)%').Groups[1].Value); if ($d -lt 50) { continue }
+                $id = $matches[1]; $d = [int]([regex]::Match($row, '-(\d+)%').Groups[1].Value)
+                if ($d -lt 50 -and -not $wishIds.Contains($id)) { continue }
                 $title = if ($row -match 'class="title"[^>]*>(.*?)</span>') { $matches[1] -replace '<.*?>','' } else { "App $id" }
                 $rawImg = if ($row -match '<img[^>]+src="([^"]+)"') { $matches[1] } else { "" }
                 $prices = [regex]::Matches($row, '\$(\d+\.\d{2})')
@@ -28,11 +36,22 @@ foreach ($sort in @("", "Reviews_DESC", "Price_ASC")) {
                 $deals.Add([PSCustomObject]@{ id=$id; name=$title; disc=$d; orig=$orig; sale=$sale; tier=$tier; wish=$wishIds.Contains($id); img=($rawImg -replace 'capsule_sm_120','header'); fallback=$rawImg; url="$base/app/$id/" })
             }
         }
-        Start-Sleep -Milliseconds 400
+        Start-Sleep -Milliseconds 250
+    }
+}
+foreach ($wid in $wishIds) {
+    if (-not ($deals | Where-Object { $_.id -eq $wid })) {
+        try {
+            $d = (Invoke-RestMethod "$base/api/appdetails?appids=$wid&cc=us&filters=price_overview,basic" -Headers $hdr).$wid.data
+            if ($d -and $d.price_overview -and $d.price_overview.discount_percent -gt 0) {
+                $p = $d.price_overview
+                $deals.Add([PSCustomObject]@{ id=$wid; name=$d.name; disc=[int]$p.discount_percent; orig=[math]::Round($p.initial/100,2); sale=[math]::Round($p.final/100,2); tier='top'; wish=$true; img=$d.header_image; fallback=$d.header_image; url="$base/app/$wid/" })
+            }
+        } catch {}
     }
 }
 $arr = @($deals | Group-Object id | ForEach-Object { $_.Group[0] } | Sort-Object @{E={$_.wish};Descending=$true}, @{E={$_.disc};Descending=$true})
-Write-Host "Loaded $($arr.Count) deals!" -ForegroundColor Green
+Write-Host "Loaded $($arr.Count) unique deals ($($wishIds.Count) wishlist IDs tracked)!" -ForegroundColor Green
 $schedOn = [bool](Get-ScheduledTask -TaskName "SteamDealsRadarMorning" -ErrorAction SilentlyContinue)
 $json = if ($arr.Count -eq 1) { "[$($arr | ConvertTo-Json -Compress)]" } elseif (-not $arr) { "[]" } else { $arr | ConvertTo-Json -Compress }
 $outFile = Join-Path $PWD.Path "ext\steam_deals.html"; $jsFile = Join-Path $PWD.Path "ext\deals_app.js"
@@ -62,18 +81,19 @@ button{background:#4c6b22;color:#beee11;font-weight:bold;cursor:pointer} button:
 @"
 const D=$json; let schOn=$($schedOn.ToString().ToLower());
 const `$=id=>document.getElementById(id);
-function saveWish(){const s=`$('sid').value.trim(),p=`$('wpct').value||50;if(!/^\d{17}`$/.test(s))return alert('Enter 17-digit SteamID64');`$('trig').src='steamdeals://set-wish/'+s+'/'+p;setTimeout(()=>location.href=location.pathname,7000);}
+function saveWish(){const s=`$('sid').value.trim(),p=`$('wpct').value||50;if(!/^\d{17}`$/.test(s))return alert('Enter 17-digit SteamID64');`$('trig').src='steamdeals://set-wish/'+s+'/'+p;setTimeout(()=>location.href=location.pathname,9000);}
 function toggleSched(){schOn=!schOn;const b=`$('sch');b.textContent=schOn?'⏰ 8AM Auto: ON':'⏰ 8AM Auto: OFF';b.className=schOn?'':'off';`$('trig').src=schOn?'steamdeals://sched-on':'steamdeals://sched-off';}
-function refreshLive(){const b=`$('ref');b.disabled=true;b.textContent='Scanning...';`$('trig').src='steamdeals://refresh';setTimeout(()=>location.reload(),7000);}
+function refreshLive(){const b=`$('ref');b.disabled=true;b.textContent='Scanning...';`$('trig').src='steamdeals://refresh';setTimeout(()=>location.reload(),9000);}
 function render(){const q=`$('q').value.toLowerCase(),t=`$('tier').value,mp=+`$('maxp').value,m=+`$('min').value,s=`$('s').value;
-const f=D.filter(x=>x.disc>=m&&x.sale<=mp&&x.name.toLowerCase().includes(q)&&(t==='all'||(t==='wish'&&x.wish)||(t==='good'&&x.tier!=='other')||x.tier===t)).sort((a,b)=>(b.wish-a.wish)||(s==='name'?a.name.localeCompare(b.name):s==='sale'?a.sale-b.sale:b.disc-a.disc));
+const f=D.filter(x=>(x.wish||x.disc>=m)&&x.sale<=mp&&x.name.toLowerCase().includes(q)&&(t==='all'||(t==='wish'&&x.wish)||(t==='good'&&x.tier!=='other')||x.tier===t)).sort((a,b)=>(b.wish-a.wish)||(s==='name'?a.name.localeCompare(b.name):s==='sale'?a.sale-b.sale:b.disc-a.disc));
 `$('cnt').textContent=f.length;
 `$('list').innerHTML=f.map(x=>'<a class="row'+(x.wish?' w':'')+'" href="'+x.url+'" target="_blank"><img src="'+x.img+'"><div class="title">'+x.name+(x.wish?'<span class="wtag">★ WISHLIST</span>':'')+'</div><div class="badge">-'+x.disc+'%</div><div class="prices"><div class="orig">$'+x.orig.toFixed(2)+'</div><div class="sale">$'+x.sale.toFixed(2)+'</div></div></a>').join('');}
 ['q','tier','maxp','min','s'].forEach(k=>`$(k).addEventListener(k==='q'?'input':'change',render));
 `$('savew').onclick=saveWish; `$('sch').onclick=toggleSched; `$('ref').onclick=refreshLive;
-const qs=new URLSearchParams(location.search).get('sid');if(qs&&!`$('sid').value){`$('sid').value=qs;saveWish();}
+const usp=new URLSearchParams(location.search),qs=usp.get('sid'),qw=usp.get('wids');if(qw){`$('trig').src='steamdeals://sync-wish/'+qw;setTimeout(()=>location.href=location.pathname,12000);}if(qs&&!`$('sid').value){`$('sid').value=qs;saveWish();}
 render();
 "@ | Set-Content -Path $jsFile -Encoding UTF8
 
 $brave = @("$env:ProgramFiles\BraveSoftware\Brave-Browser\Application\brave.exe","${env:ProgramFiles(x86)}\BraveSoftware\Brave-Browser\Application\brave.exe","$env:LOCALAPPDATA\BraveSoftware\Brave-Browser\Application\brave.exe") | Where-Object { Test-Path $_ } | Select-Object -First 1
 if (-not $NoOpen -and $brave) { Start-Process $brave $outFile }
+
