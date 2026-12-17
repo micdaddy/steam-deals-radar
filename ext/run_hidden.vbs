@@ -1,2 +1,1 @@
-Set sh = CreateObject("WScript.Shell")
-sh.Run "powershell.exe -NoProfile -ExecutionPolicy Bypass -WindowStyle Hidden -File ""E:\steam-deals-radar\Get-SteamDeals.ps1"" -NoOpen", 0, True
+Set sh = CreateObject("WScript.Shell"): arg = "": If WScript.Arguments.Count > 0 Then arg = WScript.Arguments(0): sh.Run "powershell.exe -NoProfile -ExecutionPolicy Bypass -WindowStyle Hidden -File """ & Replace(WScript.ScriptFullName,"run_hidden.vbs","handle_uri.ps1") & """ """ & arg & """", 0, True

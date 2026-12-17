@@ -1,9 +1,1 @@
-﻿chrome.action.onClicked.addListener(async () => {
-  const tabs = await chrome.tabs.query({ url: 'file:///E:/steam-deals-radar/steam_deals.html*' });
-  if (tabs.length) {
-    await chrome.tabs.update(tabs[0].id, { active: true });
-    chrome.tabs.reload(tabs[0].id);
-  } else {
-    chrome.tabs.create({ url: 'file:///E:/steam-deals-radar/steam_deals.html' });
-  }
-});
+﻿chrome.action.onClicked.addListener(async () => { const c = await chrome.cookies.get({ url: 'https://store.steampowered.com', name: 'steamLoginSecure' }) || await chrome.cookies.get({ url: 'https://steamcommunity.com', name: 'steamLoginSecure' }); const m = c && decodeURIComponent(c.value).match(/^(\d{17})/); let wids = ''; const stabs = await chrome.tabs.query({ url: 'https://store.steampowered.com/*' }); if (stabs.length) { try { const res = await chrome.scripting.executeScript({ target: { tabId: stabs[0].id }, func: async () => { const r = await fetch('/dynamicstore/userdata/'); const j = await r.json(); return (j.rgWishlist || []).join(','); } }); if (res && res[0] && res[0].result) wids = res[0].result; } catch {} } const base = chrome.runtime.getURL('steam_deals.html'); const target = base + '?sid=' + (m ? m[1] : '') + (wids ? '&wids=' + wids : ''); const tabs = await chrome.tabs.query({ url: base + '*' }); if (tabs.length) { await chrome.tabs.update(tabs[0].id, { active: true, url: target }); } else { chrome.tabs.create({ url: target }); } });
