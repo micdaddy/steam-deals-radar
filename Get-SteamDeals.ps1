@@ -4,7 +4,7 @@ if ($repo -and $PWD.Path -ne $repo) { Set-Location $repo }
 $base = "https://store." + "steampowered" + ".com"; $hdr = @{ "User-Agent" = "Mozilla/5.0 (Windows NT 10.0; Win64; x64)" }
 $cfg = if (Test-Path "wishlist.json") { Get-Content "wishlist.json" -Raw | ConvertFrom-Json } else { [PSCustomObject]@{ steamId=""; minDiscount=50; wishIds=@() } }
 $wishIds = [System.Collections.Generic.HashSet[string]]::new()
-foreach ($w in @($cfg.wishIds)) { if ($w) { [void]$wishIds.Add("$w") } }
+foreach ($q in @("sort_by=Reviews_DESC&specials=1", "sort_by=&specials=1", "sort_by=Price_ASC&specials=1", "sort_by=Released_DESC&specials=1", "sort_by=Reviews_DESC&specials=1&tags=19", "sort_by=Reviews_DESC&specials=1&tags=21", "sort_by=Reviews_DESC&specials=1&tags=122", "sort_by=Reviews_DESC&specials=1&tags=9", "sort_by=Reviews_DESC&specials=1&tags=599", "sort_by=Reviews_DESC&specials=1&tags=492", "sort_by=Reviews_DESC&specials=1&tags=597", "sort_by=Reviews_DESC&specials=1&tags=699")) { if ($w) { [void]$wishIds.Add("$w") } }
 if ($cfg.steamId) {
     try {
         $wl = Invoke-RestMethod ("https://api." + "steampowered" + ".com/IWishlistService/GetWishlist/v1/?steamid=$($cfg.steamId)") -Headers $hdr
@@ -50,7 +50,7 @@ foreach ($wid in $wishIds) {
         } catch {}
     }
 }
-foreach ($w in @($cfg.wishIds)) { if ($w) { [void]$wishIds.Add("$w") } }
+foreach ($q in @("sort_by=Reviews_DESC&specials=1", "sort_by=&specials=1", "sort_by=Price_ASC&specials=1", "sort_by=Released_DESC&specials=1", "sort_by=Reviews_DESC&specials=1&tags=19", "sort_by=Reviews_DESC&specials=1&tags=21", "sort_by=Reviews_DESC&specials=1&tags=122", "sort_by=Reviews_DESC&specials=1&tags=9", "sort_by=Reviews_DESC&specials=1&tags=599", "sort_by=Reviews_DESC&specials=1&tags=492", "sort_by=Reviews_DESC&specials=1&tags=597", "sort_by=Reviews_DESC&specials=1&tags=699")) { if ($w) { [void]$wishIds.Add("$w") } }
 foreach ($wid in $wishIds) {
     if (-not ($deals | Where-Object { $_.id -eq $wid })) {
         try {
@@ -109,6 +109,7 @@ render();
 
 $brave = @("$env:ProgramFiles\BraveSoftware\Brave-Browser\Application\brave.exe","${env:ProgramFiles(x86)}\BraveSoftware\Brave-Browser\Application\brave.exe","$env:LOCALAPPDATA\BraveSoftware\Brave-Browser\Application\brave.exe") | Where-Object { Test-Path $_ } | Select-Object -First 1
 if (-not $NoOpen -and $brave) { Start-Process $brave $outFile }
+
 
 
 
