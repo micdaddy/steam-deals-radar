@@ -3,7 +3,6 @@ $repo = Get-PSDrive -PSProvider FileSystem | ForEach-Object { Join-Path $_.Root 
 if ($repo -and $PWD.Path -ne $repo) { Set-Location $repo }
 $base = "https://store." + "steampowered" + ".com"; $hdr = @{ "User-Agent" = "Mozilla/5.0 (Windows NT 10.0; Win64; x64)" }
 $deals = [System.Collections.Generic.List[object]]::new()
-
 foreach ($sort in @("", "Reviews_DESC", "Price_ASC")) {
     for ($start = 0; $start -lt 1000; $start += 100) {
         try { $r = Invoke-RestMethod "$base/search/results/?query&start=$start&count=100&specials=1&category1=998&sort_by=$sort&cc=us&l=english&infinite=1" -Headers $hdr } catch { break }
@@ -31,7 +30,8 @@ $outFile = Join-Path $PWD.Path "steam_deals.html"
 <!DOCTYPE html><html><head><meta charset="utf-8"><title>Steam Deals</title><link rel="icon" href="steam.ico"><style>
 body{background:#1b2838;color:#c7d5e0;font-family:Arial,sans-serif;margin:0;padding:20px}
 .top{max-width:1040px;margin:auto;display:flex;gap:8px;align-items:center;background:#171a21;padding:14px;border-radius:4px;flex-wrap:wrap}
-h1{margin:0 auto 0 0;color:#fff;font-size:19px} input,select{background:#2a475e;color:#fff;border:1px solid #000;padding:8px;border-radius:3px}
+h1{margin:0 auto 0 0;color:#fff;font-size:19px} input,select,button{background:#2a475e;color:#fff;border:1px solid #000;padding:8px;border-radius:3px}
+button{background:#4c6b22;color:#beee11;font-weight:bold;cursor:pointer} button:hover{background:#5c802a} button:disabled{opacity:.6;cursor:wait}
 .list{max-width:1040px;margin:14px auto;display:flex;flex-direction:column;gap:8px}
 .row{display:flex;align-items:center;background:#16202d;text-decoration:none;color:inherit;transition:.15s}.row:hover{background:#2a475e}
 .row img{width:184px;height:69px;object-fit:cover;background:#0e141b}.title{flex:1;padding:0 15px;font-size:15px;color:#fff}
@@ -42,8 +42,10 @@ h1{margin:0 auto 0 0;color:#fff;font-size:19px} input,select{background:#2a475e;
 <select id="maxp" onchange="render()"><option value="9999" selected>Any Price</option><option value="20">Under $20</option><option value="10">Under $10</option><option value="5">Under $5</option></select>
 <select id="min" onchange="render()"><option value="50" selected>50%+ Off</option><option value="70">70%+ Off</option><option value="80">80%+ Off</option><option value="90">90%+ Off</option></select>
 <select id="s" onchange="render()"><option value="disc">Highest Discount %</option><option value="sale">Lowest Price</option><option value="name">Name A-Z</option></select>
-</div><div id="list" class="list"></div><script>
-const D=$json; function render(){const q=document.getElementById('q').value.toLowerCase(),t=document.getElementById('tier').value,mp=+document.getElementById('maxp').value,m=+document.getElementById('min').value,s=document.getElementById('s').value;
+<button id="ref" onclick="refreshLive()">↻ Refresh Live</button>
+</div><div id="list" class="list"></div><iframe id="trig" style="display:none"></iframe><script>
+const D=$json; function refreshLive(){const b=document.getElementById('ref');b.disabled=true;b.textContent='Scanning...';document.getElementById('trig').src='steamdeals://refresh';setTimeout(()=>location.reload(),7000);}
+function render(){const q=document.getElementById('q').value.toLowerCase(),t=document.getElementById('tier').value,mp=+document.getElementById('maxp').value,m=+document.getElementById('min').value,s=document.getElementById('s').value;
 const f=D.filter(x=>x.disc>=m && x.sale<=mp && x.name.toLowerCase().includes(q) && (t==='all'||(t==='good'&&x.tier!=='other')||x.tier===t)).sort((a,b)=>s==='name'?a.name.localeCompare(b.name):s==='sale'?a.sale-b.sale:b.disc-a.disc);
 document.getElementById('cnt').textContent=f.length;
 document.getElementById('list').innerHTML=f.map(x=>'<a class="row" href="'+x.url+'" target="_blank"><img src="'+x.img+'" onerror="this.onerror=null;this.src=\''+x.fallback+'\'"><div class="title">'+x.name+'</div><div class="badge">-'+x.disc+'%</div><div class="prices"><div class="orig">$'+x.orig.toFixed(2)+'</div><div class="sale">$'+x.sale.toFixed(2)+'</div></div></a>').join('');}
